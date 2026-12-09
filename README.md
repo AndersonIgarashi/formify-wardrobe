@@ -2,6 +2,8 @@
 
 Parametric wardrobe configurator built with Next.js and Three.js, with a procedural wood material that is also reproduced in Unity.
 
+**Live demo: [formify-wardrobe.vercel.app](https://formify-wardrobe.vercel.app)**, hosted on Vercel, with saved designs in a Turso database.
+
 > **Status: work in progress.** The sections on performance and trade-offs are written as those parts land.
 
 ## What works today
@@ -16,7 +18,7 @@ Parametric wardrobe configurator built with Next.js and Three.js, with a procedu
 - **Save, open and share.** Designs are stored in SQLite through Next.js API routes. A saved design gets a link (`/?id=…`) that reopens it, and the panel lists every saved design with its size and price.
 - **The same wood in Unity.** The shader is ported to a hand-written URP shader and measured against the original: the two engines' base colour, roughness and normal differ by at most 1/255. See [The wood material in Unity](#the-wood-material-in-unity).
 
-Still to come: a 2D front view of the design, performance figures and the online demo.
+Still to come: a 2D front view of the design and performance figures.
 
 ## Repository layout
 
@@ -40,7 +42,7 @@ npm test         # unit tests
 
 Requires Node.js 22.12 or newer.
 
-Saved designs go to `web/local.db`, a SQLite file created on the first request. To use a hosted libSQL database instead (Turso), set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`; the code is the same.
+Saved designs go to `web/local.db`, a SQLite file created on the first request. To use a hosted libSQL database instead (Turso), set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`; the code is the same. The live demo runs this way: a Vercel project with `web` as its root directory and those two variables, and a Turso database in AWS US East, next to Vercel's default region for functions.
 
 ## The wood material in Unity
 
@@ -152,5 +154,6 @@ Each row is feedback I gave after reviewing the plan or testing the app, and wha
 | 17 | 2026-12-07 | **Opened the Unity project and hit a problem straight away:** a "URP Material upgrade" dialog over an empty, untitled scene. I asked whether we were really on URP. | We are (URP 17.3). The dialog was a version check: the project template's settings file said material version 9 and this URP expects 10, and the check only runs once the Editor has drawn a frame, which never happened in the AI's headless runs. No material needed upgrading. The AI set the version to 10 and added a small editor script that opens the showcase scene when the Editor starts on an empty one. This is exactly the part it had told me it had not verified. With the dialog dismissed, I opened the showcase scene and the wardrobe is there. |
 | 18 | 2026-12-08 | **Told the AI to go on to the next step of the plan,** column selection in the 3D view with the column editor, and that it could open Unity if it needed to. | The AI made the columns selectable in the 3D view. A unit-tested function in the domain layer picks the column under the pointer from the layout's boards, the selection and the hovered column live in the store, and the scene draws an outline that the list and the 3D view both drive. The editor of the selected column opens in the panel and scrolls into view, and now shows that column's alerts and clear heights. While testing in the browser the AI found and fixed a bug of its own: moving the pointer straight from the 3D view onto the list cleared the highlight the list had just set. It also opened the Unity project once to close what was left unverified in row 17: with the record of the last open scene removed, as on a fresh clone, the Editor opened the showcase scene by itself and compiled without errors. It did not use the Unity MCP, because the bridge is not installed in this project. I still have to try the selection myself, and the choices the AI made are in the AI log for my review. |
 | 19 | 2026-12-09 | **Told the AI to start the price and parts list,** and asked it to confirm that vercel.com and turso.tech are where I should create the accounts for the online demo. | It confirmed both: Vercel hosts the app and Turso hosts the database the deployed app saves to, and the database's URL and token go into the Vercel project's settings. Creating the accounts is mine to do. The AI then built the price as a unit-tested domain function fed by the same layout as the 3D view (cut list, edge banding, hardware, sheets and a labour and margin markup), used it on the server for the saved designs list and a new quote route, and split the panel into Edit / Price / Alerts / Designs tabs with the total pinned at the bottom. It tested the tabs in the browser at desktop and phone sizes and checked that the server's price matches the editor's to the cent. I still have to review the price myself, and the choices the AI made, including every price it assumed, are in the AI log for my review. |
+| 20 | 2026-12-09 | **Created the GitHub repository and told the AI to commit and push, with the personal email my Git client uses as the author.** Then I created the Turso database and the Vercel project myself, asked the AI about each screen I was unsure of, and sent it the link of the live demo. | Before the first commit the AI checked what would go in (no dependencies, Unity `Library`, local database, env files or keys) and found that the machine's git configuration already picks my personal identity for GitHub remotes, so the commit is authored with it. On the deployment screens it told me to keep the database on Turso's standard libSQL engine rather than the newer TursoDB engine, because the app was only tested on libSQL; to give the two variables to both Production and Preview, so preview builds can save too; and to skip Vercel's Turso integration, which would have created a second database. It then tested the live demo through the API (list, save, read, quote, delete, and a 404 after the delete) and in Chrome (the 3D view, saving from the panel, reopening the design from its link, its price in the Designs tab, deleting it), with no console errors, and left the database empty. The choices it suggested are in the AI log for my review. |
 
 The session-by-session log and the table of decisions I reviewed are in [`docs/AI_LOG.md`](docs/AI_LOG.md).
