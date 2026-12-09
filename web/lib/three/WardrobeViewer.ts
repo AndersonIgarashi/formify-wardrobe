@@ -4,19 +4,30 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import type { MaterialSlot, WardrobeConfig } from "@/lib/domain/config";
 import { buildDimensions } from "@/lib/domain/dimensions";
-import type { Board, Hardware, WardrobeLayout } from "@/lib/domain/layout";
+import { buildLayout, type Board, type Hardware, type WardrobeLayout } from "@/lib/domain/layout";
 import { inkFor } from "@/lib/domain/ink";
 import { findMaterial } from "@/lib/domain/materials";
 import { pickColumn } from "@/lib/domain/picking";
+import { setDimension } from "@/lib/domain/sizing";
 import type { ConfiguratorStore, ViewOptions } from "@/lib/state/configurator-store";
 import { buildBoardsGeometry, MM } from "./boardGeometry";
 import { ColumnHighlight } from "./ColumnHighlight";
 import { DimensionOverlay } from "./DimensionOverlay";
+import { timing, ViewerStats, type BenchmarkResult } from "./ViewerStats";
 import { WoodMaterial } from "./WoodMaterial";
 
 const BACKGROUND = "#17191c";
 const CAMERA_DIRECTION = new THREE.Vector3(0.45, 0.22, 1).normalize();
 const CLICK_TOLERANCE = 5;
+const BENCHMARK_WARMUP = 60;
+const BENCHMARK_FRAMES = 240;
+const BENCHMARK_REBUILDS = 40;
+const SWING = THREE.MathUtils.degToRad(60);
+
+export interface ViewerOptions {
+  /** Shows frame times, renderer counters and a benchmark over the view. */
+  stats?: boolean;
+}
 
 export class WardrobeViewer {
   private readonly renderer: THREE.WebGLRenderer;
@@ -25,7 +36,7 @@ export class WardrobeViewer {
   private readonly camera = new THREE.PerspectiveCamera(35, 1, 0.05, 60);
   private readonly controls: OrbitControls;
   private readonly keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
-  private readonly environment: THREE.Texture;
+  private environment: THREE.Texture | null = null;
 
   private readonly root = new THREE.Group();
   private readonly content = new THREE.Group();
@@ -44,6 +55,10 @@ export class WardrobeViewer {
 
   private readonly resizeObserver: ResizeObserver;
   private readonly unsubscribers: (() => void)[] = [];
+  private readonly stats: ViewerStats | null;
+  private benchmarkStep: (() => void) | null = null;
+  private ready = false;
+  private disposed = false;
   private needsRender = true;
   private lastFrame = performance.now();
   private pressed: { x: number; y: number } | null = null;
@@ -52,12 +67,19 @@ export class WardrobeViewer {
   constructor(
     private readonly container: HTMLElement,
     private readonly store: ConfiguratorStore,
+    options: ViewerOptions = {},
   ) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    const started = performance.now();
+    // At a pixel ratio of 2 an aliased step is half a CSS pixel, and MSAA on a canvas that
+    // large tripled the GPU time of a frame in the benchmark.
+    this.renderer = new THREE.WebGLRenderer({ antialias: window.devicePixelRatio < 2 });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    // The light moves with the wardrobe, not the camera, so the shadow map only changes when
+    // the boards or the doors' visibility do. Drawing it every frame was most of the GPU time.
+    this.renderer.shadowMap.autoUpdate = false;
     Object.assign(this.renderer.domElement.style, { display: "block", width: "100%", height: "100%" });
     container.appendChild(this.renderer.domElement);
 
@@ -68,6 +90,9 @@ export class WardrobeViewer {
     });
     container.appendChild(this.labelRenderer.domElement);
 
+    this.stats = options.stats ? new ViewerStats(this.renderer, () => this.benchmark()) : null;
+    if (this.stats) container.appendChild(this.stats.element);
+
     this.scene.background = new THREE.Color(BACKGROUND);
 
     const { config, catalog } = store.getState();
@@ -76,12 +101,6 @@ export class WardrobeViewer {
       fronts: new WoodMaterial(findMaterial(catalog, config.materials.fronts).wood),
     };
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const room = new RoomEnvironment();
-    this.environment = pmrem.fromScene(room, 0.04).texture;
-    room.dispose();
-    pmrem.dispose();
-    this.scene.environment = this.environment;
     this.scene.environmentIntensity = 0.45;
 
     this.keyLight.castShadow = true;
@@ -128,9 +147,43 @@ export class WardrobeViewer {
     );
 
     this.renderer.setAnimationLoop(this.tick);
+    this.stats?.recordStartup(performance.now() - started);
+    void this.prepare();
+  }
+
+  /**
+   * Lights the scene with a prefiltered room and compiles the shaders before the first frame,
+   * through KHR_parallel_shader_compile, off the main thread: a render would otherwise wait
+   * for them, which froze the page for over a second on a first visit.
+   */
+  private async prepare(): Promise<void> {
+    const room = new RoomEnvironment();
+    // The room is captured into a render target, which selects the shader variant without
+    // tone mapping, so that is the one to compile.
+    const capture = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    this.renderer.setRenderTarget(capture);
+    await this.renderer.compileAsync(room, this.camera);
+    this.renderer.setRenderTarget(null);
+    capture.dispose();
+    if (this.disposed) {
+      room.dispose();
+      return;
+    }
+
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.environment = pmrem.fromScene(room, 0.04).texture;
+    room.dispose();
+    pmrem.dispose();
+    this.scene.environment = this.environment;
+    await this.renderer.compileAsync(this.scene, this.camera);
+    if (this.disposed) return;
+    this.ready = true;
+    this.stats?.recordReady();
+    this.requestRender();
   }
 
   dispose(): void {
+    this.disposed = true;
     this.unsubscribers.forEach((unsubscribe) => unsubscribe());
     this.resizeObserver.disconnect();
     this.renderer.setAnimationLoop(null);
@@ -141,6 +194,7 @@ export class WardrobeViewer {
     canvas.removeEventListener("pointerdown", this.handlePointerDown);
     canvas.removeEventListener("pointerup", this.handlePointerUp);
     canvas.removeEventListener("pointerout", this.handlePointerOut);
+    this.stats?.dispose();
     this.dimensions.dispose();
     this.clearContent();
     this.scene.traverse((object) => {
@@ -152,7 +206,7 @@ export class WardrobeViewer {
     });
     [this.unitBox, this.unitCylinder, this.unitSphere].forEach((geometry) => geometry.dispose());
     [...Object.values(this.boardMaterials), this.darkMetal, this.chrome].forEach((material) => material.dispose());
-    this.environment.dispose();
+    this.environment?.dispose();
     this.keyLight.shadow.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -167,6 +221,7 @@ export class WardrobeViewer {
   }
 
   private rebuild(layout: WardrobeLayout): void {
+    const start = performance.now();
     this.clearContent();
     const [width, height, depth] = layout.size.map((value) => value * MM);
     this.root.position.set(-width / 2, 0, -depth / 2);
@@ -207,8 +262,10 @@ export class WardrobeViewer {
 
     const { view } = this.store.getState();
     this.doorGroups.forEach((group) => (group.visible = view.doors));
+    this.renderer.shadowMap.needsUpdate = true;
     this.updateDimensions();
     this.updateHighlight();
+    this.stats?.recordRebuild(performance.now() - start);
   }
 
   private addBoards(parent: THREE.Object3D, boards: Board[]): void {
@@ -280,6 +337,7 @@ export class WardrobeViewer {
 
   private applyView(view: ViewOptions, previous: ViewOptions): void {
     this.doorGroups.forEach((group) => (group.visible = view.doors));
+    if (view.doors !== previous.doors) this.renderer.shadowMap.needsUpdate = true;
     if (view.unit !== previous.unit || view.doors !== previous.doors) this.updateDimensions();
     this.dimensions.group.visible = view.dimensions;
     this.requestRender();
@@ -397,14 +455,75 @@ export class WardrobeViewer {
   };
 
   private tick = (): void => {
+    if (!this.ready) return;
     const now = performance.now();
     const animating = this.dimensions.tick(Math.min((now - this.lastFrame) / 1000, 0.05));
     this.lastFrame = now;
+    if (this.benchmarkStep) {
+      this.benchmarkStep();
+      this.needsRender = true;
+    }
     const moving = this.controls.update();
     if (moving || animating || this.needsRender) {
       this.needsRender = false;
+      this.stats?.beginFrame();
       this.renderer.render(this.scene, this.camera);
       this.labelRenderer.render(this.scene, this.camera);
+      this.stats?.endFrame();
     }
   };
+
+  /**
+   * Rebuilds the current design at two alternating widths, then swings the camera 60° to
+   * each side of where it is, rendering every frame and recording after a warm-up that lets
+   * the GPU leave its idle clocks. The design and the view are restored.
+   */
+  private async benchmark(): Promise<BenchmarkResult> {
+    const stats = this.stats!;
+    const { config, layout } = this.store.getState();
+    const view = { position: this.camera.position.clone(), target: this.controls.target.clone() };
+
+    const rebuilds: number[] = [];
+    for (let i = 0; i < BENCHMARK_REBUILDS; i++) {
+      const next = buildLayout(setDimension(config, "width", config.dimensions.width - (i % 2) * 100));
+      const start = performance.now();
+      this.rebuild(next);
+      rebuilds.push(performance.now() - start);
+    }
+    this.rebuild(layout);
+
+    const orbit = new THREE.Spherical().setFromVector3(view.position.clone().sub(view.target));
+    const front = orbit.theta;
+    await new Promise<void>((resolve) => {
+      let frame = -BENCHMARK_WARMUP;
+      this.benchmarkStep = () => {
+        if (frame === 0) stats.startRecording();
+        orbit.theta = front + Math.sin((frame / BENCHMARK_FRAMES) * Math.PI * 2) * SWING;
+        this.camera.position.setFromSpherical(orbit).add(view.target);
+        if (++frame > BENCHMARK_FRAMES) {
+          this.benchmarkStep = null;
+          resolve();
+        }
+      };
+    });
+    const { info } = this.renderer;
+    const result: BenchmarkResult = {
+      canvas: [this.renderer.domElement.width, this.renderer.domElement.height],
+      frames: BENCHMARK_FRAMES,
+      cpu: { mean: 0, p95: 0 },
+      gpu: null,
+      drawCalls: info.render.calls,
+      triangles: info.render.triangles,
+      rebuild: timing(rebuilds),
+    };
+    const recorded = await stats.stopRecording();
+    result.cpu = timing(recorded.cpu);
+    if (stats.gpuSupported) result.gpu = timing(recorded.gpu);
+
+    this.camera.position.copy(view.position);
+    this.controls.target.copy(view.target);
+    this.controls.update();
+    this.requestRender();
+    return result;
+  }
 }

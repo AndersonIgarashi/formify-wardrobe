@@ -11,7 +11,9 @@ export default function WardrobeCanvas() {
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const viewer = new WardrobeViewer(container, store);
+    const viewer = new WardrobeViewer(container, store, {
+      stats: new URLSearchParams(window.location.search).has("stats"),
+    });
     return () => viewer.dispose();
   }, [store]);
 

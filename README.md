@@ -4,7 +4,7 @@ Parametric wardrobe configurator built with Next.js and Three.js, with a procedu
 
 **Live demo: [formify-wardrobe.vercel.app](https://formify-wardrobe.vercel.app)**, hosted on Vercel, with saved designs in a Turso database.
 
-> **Status: work in progress.** The sections on performance and trade-offs are written as those parts land.
+> **Status: work in progress.** The section on trade-offs is written as that part lands.
 
 ## What works today
 
@@ -16,9 +16,10 @@ Parametric wardrobe configurator built with Next.js and Three.js, with a procedu
 - **Price and cut list.** The Price tab lists every board cut to size, with its material and price, plus the edge banding, the hardware and the sheets of board to buy. The total stays pinned under the panel and follows every change. The server prices saved designs with the same function, so the saved designs list shows a price, and `GET /api/configurations/:id/quote` returns the full quote. See [How the price is calculated](#how-the-price-is-calculated).
 - **Panel tabs.** Edit, Price, Alerts and Designs, with the design's name and Save above them. Selecting a column anywhere (the 3D view, the list or an alert) opens it in the Edit tab.
 - **Save, open and share.** Designs are stored in SQLite through Next.js API routes. A saved design gets a link (`/?id=…`) that reopens it, and the panel lists every saved design with its size and price.
+- **Measured performance.** A stats panel (`?stats` on the URL) and a benchmark that runs in headless Chrome. Three fixes cut the GPU time of a frame by 3 to 5 times and the time the page is frozen on a first visit by half. See [Performance](#performance).
 - **The same wood in Unity.** The shader is ported to a hand-written URP shader and measured against the original: the two engines' base colour, roughness and normal differ by at most 1/255. See [The wood material in Unity](#the-wood-material-in-unity).
 
-Still to come: a 2D front view of the design and performance figures.
+Still to come: a 2D front view of the design.
 
 ## Repository layout
 
@@ -96,6 +97,79 @@ React panels ──actions──▶ Zustand store ──▶ pure domain function
 
 Money is kept in whole cents, each line is rounded once, and every subtotal is the sum of the lines shown, so the list always adds up to the total. Prices are in euros, without VAT, and illustrative: the per-m² prices live in the material catalog, the rest in one `DEFAULT_PRICE_LIST` a workshop would replace with its own. The saved designs list is priced at today's prices, not frozen at the time of saving.
 
+## Performance
+
+I measured the viewer before optimising it, and kept a change only when the numbers showed it helped.
+
+### How it is measured
+
+- **`?stats` on the URL** (for example [formify-wardrobe.vercel.app/?stats](https://formify-wardrobe.vercel.app/?stats)) shows a panel over the 3D view with:
+  - CPU and GPU time per frame;
+  - draw calls and triangles;
+  - the renderer's geometries, textures and shader programs;
+  - the canvas size;
+  - the time to rebuild the wardrobe after a change;
+  - how long the start took.
+
+  GPU time comes from `EXT_disjoint_timer_query_webgl2`, which desktop Chrome and Edge and most Android phones offer, and Safari does not.
+- **Run benchmark** in that panel does two things and reports the mean and the 95th percentile of each:
+  - it rebuilds the wardrobe 40 times;
+  - it swings the camera 60° each way for 240 frames, after 60 warm-up frames.
+- **`npm run bench`** runs that benchmark in headless Chrome through the DevTools protocol, with a fresh profile on each run. The shader cache starts empty, so every start is a first visit. Options:
+  - `--device desktop|laptop|phone` sets the window size and pixel ratio;
+  - `--runs` sets how many runs;
+  - `--url` picks the build: a local `npm run build && npm start` by default, or the live demo with `--url https://formify-wardrobe.vercel.app/?stats`.
+
+### Results
+
+Setup: my desktop (NVIDIA GeForce RTX 5060), headless Chrome, median of 3 runs. "Before" is the current code with the three changes below undone.
+
+GPU time per frame while the camera moves:
+
+| Size (canvas in pixels) | Before | After | Draw calls |
+|---|---|---|---|
+| Desktop, 1600 × 900 at pixel ratio 1 (1220 × 900) | 11.5 ms | 3.8 ms | 37 → 21 |
+| Laptop, 1440 × 900 at pixel ratio 2 (2120 × 1800) | 45.2 ms | 10.9 ms | 37 → 21 |
+| Phone, 412 × 915 at pixel ratio 2.6, capped to 2 (824 × 1006) | 11.5 ms | 2.4 ms | 37 → 21 |
+
+First visit, with an empty shader cache:
+
+| Size | Longest main-thread task | Blocking time | Render of the first frame |
+|---|---|---|---|
+| Desktop | 807 → 566 ms | 1,426 → 682 ms | 716 → 14 ms |
+| Laptop | 866 → 567 ms | 1,459 → 682 ms | 690 → 15 ms |
+| Phone | 749 → 445 ms | 1,371 → 581 ms | 718 → 15 ms |
+
+Blocking time is the part of each main-thread task over 50 ms, summed up to the first frame. While it lasts, the page does not answer clicks or typing.
+
+Two things were already small and did not change: the CPU time per frame (about 0.7 ms) and a full rebuild of the wardrobe after a change (about 0.6 ms). The wood shader itself turned out to be cheap.
+
+### What changed
+
+1. **The shadow map is drawn only when the wardrobe changes.**
+   - The light moves with the wardrobe, not with the camera, so the shadows change only when the boards change or the doors are shown or hidden.
+   - Three.js still redrew the 2048 × 2048 shadow map on every frame. That was most of the GPU time and 16 of the 37 draw calls.
+   - The viewer now asks for a new shadow map after a rebuild and when the doors are toggled.
+   - Screenshots after a width change with the doors hidden match a forced redraw pixel for pixel.
+   - Measured on its own, in one session at desktop size: 7.3 → 1.4 ms per frame.
+2. **No MSAA when the pixel ratio is 2 or more.**
+   - At that density, an aliased step is half a CSS pixel.
+   - Multisampling a 2120 × 1800 canvas tripled the GPU time of a frame: about 35 → 10 ms at laptop size, measured in one session.
+   - Screenshots at pixel ratio 2 show clean board edges and dimension lines.
+   - Screens at pixel ratio 1 keep MSAA.
+3. **Shaders compile before the first frame, off the main thread.**
+   - The first render used to compile every shader on the main thread (about 700 ms), and the lighting environment was prepared inside the viewer's constructor.
+   - The viewer now compiles them with `renderer.compileAsync`, which uses `KHR_parallel_shader_compile`. That includes the shaders of the room that the lighting environment is captured from.
+   - The first frame is drawn when they are ready, and the panel can be used meanwhile.
+
+### Limits of these numbers
+
+- **One machine.** On it, GPU times for the same build varied up to 3 times between browser sessions, most likely from the GPU's clock states and other programs using it. So the before and after runs were taken back to back, and each change was also measured on its own against the previous build in one session.
+- **The phone row is not a real phone.** It uses a phone's screen size and pixel ratio on the desktop GPU. To test a real phone, open the demo with `?stats` and press Run benchmark.
+- **The remaining long task**, about 0.5 s, is mostly the creation of the WebGL context in a browser that has not used the GPU yet. A blank page that only creates a WebGL context took over a second in a fresh headless Chrome, so the app cannot do much about it.
+- **The wardrobe appears at about the same moment as before**, 2.7 to 2.9 s after navigation in a cold browser, because the shaders take as long to compile. The difference is that the page stays responsive in the meantime.
+- **If the doors are animated later,** the shadow map must be redrawn on every frame of the animation.
+
 ## API
 
 | Method | Route | Success | Errors |
@@ -155,5 +229,6 @@ Each row is feedback I gave after reviewing the plan or testing the app, and wha
 | 18 | 2026-12-08 | **Told the AI to go on to the next step of the plan,** column selection in the 3D view with the column editor, and that it could open Unity if it needed to. | The AI made the columns selectable in the 3D view. A unit-tested function in the domain layer picks the column under the pointer from the layout's boards, the selection and the hovered column live in the store, and the scene draws an outline that the list and the 3D view both drive. The editor of the selected column opens in the panel and scrolls into view, and now shows that column's alerts and clear heights. While testing in the browser the AI found and fixed a bug of its own: moving the pointer straight from the 3D view onto the list cleared the highlight the list had just set. It also opened the Unity project once to close what was left unverified in row 17: with the record of the last open scene removed, as on a fresh clone, the Editor opened the showcase scene by itself and compiled without errors. It did not use the Unity MCP, because the bridge is not installed in this project. I still have to try the selection myself, and the choices the AI made are in the AI log for my review. |
 | 19 | 2026-12-09 | **Told the AI to start the price and parts list,** and asked it to confirm that vercel.com and turso.tech are where I should create the accounts for the online demo. | It confirmed both: Vercel hosts the app and Turso hosts the database the deployed app saves to, and the database's URL and token go into the Vercel project's settings. Creating the accounts is mine to do. The AI then built the price as a unit-tested domain function fed by the same layout as the 3D view (cut list, edge banding, hardware, sheets and a labour and margin markup), used it on the server for the saved designs list and a new quote route, and split the panel into Edit / Price / Alerts / Designs tabs with the total pinned at the bottom. It tested the tabs in the browser at desktop and phone sizes and checked that the server's price matches the editor's to the cent. I still have to review the price myself, and the choices the AI made, including every price it assumed, are in the AI log for my review. |
 | 20 | 2026-12-09 | **Created the GitHub repository and told the AI to commit and push, with the personal email my Git client uses as the author.** Then I created the Turso database and the Vercel project myself, asked the AI about each screen I was unsure of, and sent it the link of the live demo. | Before the first commit the AI checked what would go in (no dependencies, Unity `Library`, local database, env files or keys) and found that the machine's git configuration already picks my personal identity for GitHub remotes, so the commit is authored with it. On the deployment screens it told me to keep the database on Turso's standard libSQL engine rather than the newer TursoDB engine, because the app was only tested on libSQL; to give the two variables to both Production and Preview, so preview builds can save too; and to skip Vercel's Turso integration, which would have created a second database. It then tested the live demo through the API (list, save, read, quote, delete, and a 404 after the delete) and in Chrome (the 3D view, saving from the panel, reopening the design from its link, its price in the Designs tab, deleting it), with no console errors, and left the database empty. The choices it suggested are in the AI log for my review. |
+| 21 | 2026-12-09 | **Asked whether the work so far was extra or what Formify expects, and chose performance as the next piece,** after the AI pointed to the job post's request for proof, with numbers, of making something slow fast. | The AI measured first. It added the `?stats` panel and `npm run bench`, and found three slow parts: the shadow map redrawn on every frame, MSAA at pixel ratio 2, and shaders compiled on the main thread at the first frame. It fixed them, measured a build without the fixes against the new one at desktop, laptop and phone sizes (GPU time per frame 3 to 5 times lower, frozen time on a first visit halved), and checked with screenshots that the shadows still follow every change and the edges stay clean. The numbers and their limits are in [Performance](#performance), and the choices it made are in the AI log for my review. |
 
 The session-by-session log and the table of decisions I reviewed are in [`docs/AI_LOG.md`](docs/AI_LOG.md).

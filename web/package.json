@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "export:unity": "jiti scripts/export-unity-layout.ts"
+    "export:unity": "jiti scripts/export-unity-layout.ts",
+    "bench": "jiti scripts/benchmark.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",

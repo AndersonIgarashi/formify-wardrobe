@@ -27,6 +27,36 @@ input[type="range"] {
   accent-color: var(--color-accent);
 }
 
+.viewer-stats {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 10;
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: rgb(18 20 23 / 0.9);
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.viewer-stats button {
+  justify-self: start;
+  padding: 3px 10px;
+  border: 1px solid var(--color-accent);
+  border-radius: 6px;
+  color: var(--color-accent);
+  cursor: pointer;
+}
+
+.viewer-stats button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .dim-label {
   display: flex;
   align-items: baseline;
