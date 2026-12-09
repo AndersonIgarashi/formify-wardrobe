@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: #121417;
+  --color-panel: #181b1f;
+  --color-card: #1f2328;
+  --color-border: #2c3137;
+  --color-foreground: #e8eaed;
+  --color-muted: #8d949c;
+  --color-accent: #34c08f;
+  --color-dimension: #086046;
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+input[type="range"] {
+  accent-color: var(--color-accent);
+}
+
+.dim-label {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  padding: 2px 7px;
+  border: 1px solid var(--dim-ink, #fff);
+  border-radius: 999px;
+  background: var(--color-dimension);
+  color: var(--dim-ink, #fff);
+  font-family: var(--font-mono), monospace;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  transition: opacity 0.18s ease-out;
+}
+
+.dim-label span {
+  font-size: 8px;
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.dim-label--ink-dark {
+  background: var(--color-accent);
+}
+
+.dim-label--overall {
+  background: var(--color-card);
+  color: var(--color-foreground);
+  border-color: var(--color-border);
+}
+
+.dim-label--beside {
+  margin-left: 9px;
+}
+
+.dim-label--above {
+  margin-top: -9px;
+}
+
+.dim-label--collapsed {
+  opacity: 0;
+}

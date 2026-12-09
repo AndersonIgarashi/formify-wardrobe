@@ -1,0 +1,52 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: smoked-oak
+  m_Shader: {fileID: 4800000, guid: 01c2e6bcfb941b6458093f962fb29cac, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _WoodBump: 0.00014
+    - _WoodClearcoat: 0.08
+    - _WoodClearcoatRoughness: 0.6
+    - _WoodCrown: 0.15
+    - _WoodFiberScale: 900
+    - _WoodFiberStrength: 0.32
+    - _WoodLeafWidth: 0.16
+    - _WoodMatch: 1
+    - _WoodMottle: 0.15
+    - _WoodPoreDensity: 0.34
+    - _WoodPoreScale: 2400
+    - _WoodPoreStrength: 0.65
+    - _WoodRingContrast: 0.55
+    - _WoodRingDistortion: 0.012
+    - _WoodRingScale: 170
+    - _WoodRingSharpness: 2.2
+    - _WoodRoughness: 0.6
+    - _WoodSeam: 0.3
+    - _WoodTaper: 0.02
+    - _WoodToneVariation: 0.18
+    m_Colors:
+    - _WoodColorDark: {r: 0.20392157, g: 0.14509805, b: 0.101960786, a: 1}
+    - _WoodColorLight: {r: 0.42745098, g: 0.31764707, b: 0.22352941, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

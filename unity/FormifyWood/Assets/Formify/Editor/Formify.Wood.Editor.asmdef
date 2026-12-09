@@ -1,0 +1,13 @@
+{
+    "name": "Formify.Wood.Editor",
+    "rootNamespace": "Formify.Wood.Editor",
+    "references": [
+        "Formify.Wood",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "autoReferenced": false
+}

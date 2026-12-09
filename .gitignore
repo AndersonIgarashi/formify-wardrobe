@@ -1,0 +1,10 @@
+.claude/
+.vscode/
+.DS_Store
+Thumbs.db
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+.env*.local
+tools/unity-parity/out/

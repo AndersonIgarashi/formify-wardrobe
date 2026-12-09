@@ -1,0 +1,162 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Wood shader parity capture</title>
+<script type="importmap">
+  { "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }
+</script>
+<!--
+  Renders the web app's GLSL wood on a flat panel, for every wood preset, and posts the raw
+  colour, roughness and normal as PNG to serve.py. Formify/Capture Comparison Images renders the
+  same panels in Unity (same sizes, same seed). It also exports three.js' RoomEnvironment as the
+  EXR the Unity scene uses for its skybox.
+-->
+<pre id="log">running</pre>
+<script type="module">
+  import * as THREE from "three";
+  import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+  import { EXRExporter } from "three/addons/exporters/EXRExporter.js";
+
+  const logElement = document.getElementById("log");
+  const log = (message) => (logElement.textContent += `\n${message}`);
+  const save = (name, body) => fetch(`/_save/${name}`, { method: "POST", body });
+
+  const PANELS = [
+    { name: "door", metres: [2.0, 0.6], pixels: [1000, 300] },
+    { name: "closeup", metres: [0.24, 0.12], pixels: [1200, 600] },
+  ];
+  const OUTPUTS = ["color", "roughness", "normal"];
+  const SEED = 1234 / 4096;
+
+  try {
+    const source = await (await fetch("/lib/three/shaders/wood.glsl.ts")).text();
+    const glsl = await import(URL.createObjectURL(new Blob([source], { type: "text/javascript" })));
+    const catalog = await (await fetch("/data/wood-presets.json")).json();
+
+    const renderer = new THREE.WebGLRenderer({ antialias: false });
+    renderer.setPixelRatio(1);
+    renderer.toneMapping = THREE.NoToneMapping;
+    const gl = renderer.getContext();
+    log(`renderer: ${gl.getParameter(gl.getExtension("WEBGL_debug_renderer_info")?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)}`);
+
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+    quad.frustumCulled = false;
+    const camera = new THREE.Camera();
+    const scene = new THREE.Scene();
+    scene.add(quad);
+
+    const toPng = async (target) => {
+      const { width, height } = target;
+      const pixels = new Uint8Array(width * height * 4);
+      renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+      const canvas = new OffscreenCanvas(width, height);
+      const image = new ImageData(width, height);
+      for (let row = 0; row < height; row++) {
+        image.data.set(pixels.subarray((height - 1 - row) * width * 4, (height - row) * width * 4), row * width * 4);
+      }
+      canvas.getContext("2d").putImageData(image, 0, 0);
+      return canvas.convertToBlob({ type: "image/png" });
+    };
+
+    const uniforms = {
+      paritySize: { value: new THREE.Vector2() },
+      paritySeed: { value: SEED },
+      parityOutput: { value: 0 },
+    };
+    const uniformName = (key) => `wood${key[0].toUpperCase()}${key.slice(1)}`;
+    for (const key of Object.keys(catalog.materials[0].wood)) {
+      uniforms[uniformName(key)] = { value: key.startsWith("color") ? new THREE.Color() : 0 };
+    }
+    quad.material = new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: `
+        varying vec2 vWoodUv;
+        varying float vWoodSeed;
+        uniform vec2 paritySize;
+        uniform float paritySeed;
+        void main() {
+          vWoodUv = uv * paritySize;
+          vWoodSeed = paritySeed;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }`,
+      fragmentShader: `${glsl.WOOD_FRAGMENT_PARS}
+        uniform int parityOutput;
+        void main() {
+          WoodSample wood = sampleWood(vWoodUv, vWoodSeed);
+          vec3 value = parityOutput == 2 ? wood.normal * 0.5 + 0.5 : parityOutput == 1 ? vec3(wood.roughness) : wood.color;
+          gl_FragColor = vec4(value, 1.0);
+        }`,
+    });
+
+    for (const preset of catalog.materials.filter((material) => material.kind === "wood")) {
+      for (const [key, value] of Object.entries(preset.wood)) {
+        const uniform = uniforms[uniformName(key)];
+        if (key.startsWith("color")) uniform.value.set(value);
+        else uniform.value = value;
+      }
+      for (const panel of PANELS) {
+        const target = new THREE.WebGLRenderTarget(panel.pixels[0], panel.pixels[1], { depthBuffer: false });
+        uniforms.paritySize.value.set(...panel.metres);
+        for (let output = 0; output < OUTPUTS.length; output++) {
+          uniforms.parityOutput.value = output;
+          renderer.setRenderTarget(target);
+          renderer.render(scene, camera);
+          await save(`web-${preset.id}-${panel.name}-${OUTPUTS[output]}.png`, await toPng(target));
+        }
+        target.dispose();
+      }
+      log(`panels: ${preset.id}`);
+    }
+
+    // RoomEnvironment as an equirectangular image laid out for Unity's Skybox/Panoramic shader,
+    // which looks up u = 0.5 - atan2(z, x) / 2pi, v = 1 - acos(y) / pi. Unity's z is three's -z.
+    const equirect = new THREE.ShaderMaterial({
+      uniforms: { cube: { value: null } },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }`,
+      fragmentShader: `
+        uniform samplerCube cube;
+        varying vec2 vUv;
+        void main() {
+          float latitude = (1.0 - vUv.y) * 3.141592653589793;
+          float longitude = (0.5 - vUv.x) * 6.283185307179586;
+          vec3 unityDirection = vec3(sin(latitude) * cos(longitude), cos(latitude), sin(latitude) * sin(longitude));
+          gl_FragColor = vec4(textureCube(cube, vec3(unityDirection.xy, -unityDirection.z)).rgb, 1.0);
+        }`,
+    });
+    const toEquirect = (source, width) => {
+      const cubeTarget = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType });
+      new THREE.CubeCamera(0.1, 100, cubeTarget).update(renderer, source);
+      const target = new THREE.WebGLRenderTarget(width, width / 2, { type: THREE.FloatType, depthBuffer: false });
+      equirect.uniforms.cube.value = cubeTarget.texture;
+      quad.material = equirect;
+      renderer.setRenderTarget(target);
+      renderer.render(scene, camera);
+      return target;
+    };
+    const pixelAt = (target, u, v) => {
+      const pixel = new Float32Array(4);
+      renderer.readRenderTargetPixels(target, Math.floor(u * target.width), Math.floor(v * target.height), 1, 1, pixel);
+      return [...pixel.slice(0, 3)].map((value) => value.toFixed(2)).join(" ");
+    };
+
+    const markers = new THREE.Scene();
+    for (const [position, color] of [[[5, 0, 0], 0xff0000], [[0, 5, 0], 0x00ff00], [[0, 0, 5], 0x0000ff]]) {
+      const marker = new THREE.Mesh(new THREE.SphereGeometry(1), new THREE.MeshBasicMaterial({ color }));
+      marker.position.set(...position);
+      markers.add(marker);
+    }
+    const check = toEquirect(markers, 256);
+    log(`markers: +x at u=0.5 -> ${pixelAt(check, 0.5, 0.5)} | +y at v=1 -> ${pixelAt(check, 0.5, 0.98)} | three +z at u=0.75 -> ${pixelAt(check, 0.75, 0.5)} | u=0.25 -> ${pixelAt(check, 0.25, 0.5)}`);
+
+    const room = toEquirect(new RoomEnvironment(), 1024);
+    log(`room: up ${pixelAt(room, 0.5, 0.98)} | +x ${pixelAt(room, 0.5, 0.5)} | down ${pixelAt(room, 0.5, 0.02)}`);
+    await save("RoomEnvironment.exr", await new EXRExporter().parse(renderer, room, { type: THREE.HalfFloatType }));
+    log("done");
+  } catch (error) {
+    log(`error: ${error?.stack ?? error}`);
+  }
+</script>
