@@ -5,6 +5,7 @@ import { useConfigurator } from "@/components/configurator/ConfiguratorProvider"
 import { Card } from "@/components/ui/controls";
 import { buildFrontView, type FrontColumn, type FrontDimension, type FrontPart, type Rect } from "@/lib/domain/front-view";
 import { formatLength, type Unit } from "@/lib/domain/units";
+import { SELECTION_COLOR } from "@/lib/theme";
 
 const MARGIN = { top: 24, right: 6, bottom: 24, left: 28 };
 const MAX_DRAWING_HEIGHT = 300;
@@ -21,7 +22,6 @@ const COLORS = {
   dimension: "#8d949c",
   label: "#e8eaed",
   alert: "#fbbf24",
-  accent: "#34c08f",
   halo: "#1f2328",
 };
 
@@ -203,15 +203,15 @@ function Drawing({ available }: { available: number }) {
     >
       {parts(["back"])}
       {view.columns.map((column) => {
-        const highlight = column.id === selectedId ? COLORS.accent : column.id === hoveredId ? COLORS.label : null;
-        if (!highlight) return null;
+        const selected = column.id === selectedId;
+        if (!selected && column.id !== hoveredId) return null;
         return (
           <rect
             key={column.id}
             {...frame.box(column.opening)}
-            fill={highlight}
-            fillOpacity={column.id === selectedId ? 0.16 : 0.06}
-            stroke={column.id === selectedId ? COLORS.accent : "none"}
+            fill={SELECTION_COLOR}
+            fillOpacity={selected ? 0.16 : 0.08}
+            stroke={selected ? SELECTION_COLOR : "none"}
             strokeWidth={1.5}
           />
         );

@@ -4,9 +4,9 @@ import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import type { WardrobeLayout } from "@/lib/domain/layout";
 import { columnCell } from "@/lib/domain/picking";
+import { SELECTION_COLOR } from "@/lib/theme";
 import { MM } from "./boardGeometry";
 
-const ACCENT = 0x34c08f;
 const CLEARANCE = 4;
 const FLOOR_GAP = 2;
 
@@ -48,7 +48,7 @@ export class ColumnHighlight {
   }
 
   private marker(look: Look): THREE.Group {
-    const overlay = { color: ACCENT, transparent: true, depthWrite: false, toneMapped: false };
+    const overlay = { color: SELECTION_COLOR, transparent: true, depthWrite: false, toneMapped: false };
     const marker = new THREE.Group();
     const layers = [
       new THREE.Mesh(this.box, new THREE.MeshBasicMaterial({ ...overlay, opacity: look.fill })),
