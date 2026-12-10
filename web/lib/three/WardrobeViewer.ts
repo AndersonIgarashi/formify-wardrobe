@@ -27,6 +27,8 @@ const SWING = THREE.MathUtils.degToRad(60);
 export interface ViewerOptions {
   /** Shows frame times, renderer counters and a benchmark over the view. */
   stats?: boolean;
+  /** Pixels at the top of the view that other UI covers; the wardrobe is framed below them. */
+  insetTop?: number;
 }
 
 export class WardrobeViewer {
@@ -56,6 +58,7 @@ export class WardrobeViewer {
   private readonly resizeObserver: ResizeObserver;
   private readonly unsubscribers: (() => void)[] = [];
   private readonly stats: ViewerStats | null;
+  private readonly insetTop: number;
   private benchmarkStep: (() => void) | null = null;
   private ready = false;
   private disposed = false;
@@ -92,6 +95,7 @@ export class WardrobeViewer {
 
     this.stats = options.stats ? new ViewerStats(this.renderer, () => this.benchmark()) : null;
     if (this.stats) container.appendChild(this.stats.element);
+    this.insetTop = options.insetTop ?? 0;
 
     this.scene.background = new THREE.Color(BACKGROUND);
 
@@ -445,8 +449,11 @@ export class WardrobeViewer {
     if (clientWidth === 0 || clientHeight === 0) return;
     this.renderer.setSize(clientWidth, clientHeight, false);
     this.labelRenderer.setSize(clientWidth, clientHeight);
-    this.camera.aspect = clientWidth / clientHeight;
-    this.camera.updateProjectionMatrix();
+    // The projection covers the area below the inset, which is what frameCamera fits, and the
+    // view window reaches above it by the inset, so nothing is cut off up there either.
+    const inset = Math.min(this.insetTop, clientHeight / 4);
+    this.camera.aspect = clientWidth / (clientHeight - inset);
+    this.camera.setViewOffset(clientWidth, clientHeight - inset, 0, -inset, clientWidth, clientHeight);
     this.requestRender();
   };
 

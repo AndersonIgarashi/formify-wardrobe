@@ -112,34 +112,38 @@ export function DesignPanel() {
 
   return (
     <Card title="Design" action={<Status />}>
-      <input
-        aria-label="Design name"
-        value={name}
-        maxLength={60}
-        onChange={(event) => setName(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") void save();
-        }}
-        className="w-full rounded-md border border-border bg-transparent px-2.5 py-1.5 text-sm outline-none focus:border-accent"
-      />
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="flex gap-2">
+        <input
+          aria-label="Design name"
+          value={name}
+          maxLength={60}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") void save();
+          }}
+          className="min-w-0 flex-1 rounded-md border border-border bg-transparent px-2.5 py-1.5 text-sm outline-none focus:border-accent"
+        />
         <GhostButton tone="accent" disabled={busy || status === "saved"} onClick={() => void save()}>
           Save
         </GhostButton>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         {saved && (
           <GhostButton disabled={busy} onClick={() => void saveCopy()}>
             Save as copy
           </GhostButton>
         )}
         {saved && <CopyLinkButton id={saved.id} />}
-        <ConfirmButton
-          confirmLabel="Discard changes?"
-          guard={status === "unsaved"}
-          disabled={busy || status === "new"}
-          onConfirm={startNew}
-        >
-          New
-        </ConfirmButton>
+        <span className="ml-auto">
+          <ConfirmButton
+            confirmLabel="Discard?"
+            guard={status === "unsaved"}
+            disabled={busy || status === "new"}
+            onConfirm={startNew}
+          >
+            New
+          </ConfirmButton>
+        </span>
       </div>
 
       {notice && (

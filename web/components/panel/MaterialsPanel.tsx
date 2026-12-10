@@ -44,7 +44,7 @@ function SlotPicker({ slot, label }: (typeof SLOTS)[number]) {
             title={material.name}
             onClick={() => setMaterial(slot, material.id)}
             style={swatchStyle(material)}
-            className={`size-9 rounded-lg border transition-shadow ${
+            className={`size-8 rounded-lg border transition-shadow ${
               material.id === selected.id
                 ? "border-accent ring-2 ring-accent"
                 : "border-border hover:border-muted"

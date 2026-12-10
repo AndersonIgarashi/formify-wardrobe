@@ -27,6 +27,17 @@ input[type="range"] {
   accent-color: var(--color-accent);
 }
 
+@media (pointer: coarse) {
+  input[type="range"] {
+    height: 2rem;
+  }
+
+  /* iOS Safari zooms the page into any text field set below 16px when it takes focus. */
+  input:not([type="range"]) {
+    font-size: 16px;
+  }
+}
+
 .viewer-stats {
   position: absolute;
   bottom: 12px;
