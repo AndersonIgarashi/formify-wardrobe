@@ -52,6 +52,13 @@ input[type="range"] {
   font-family: var(--font-mono), monospace;
   font-size: 11px;
   line-height: 1.5;
+  max-width: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+  overflow: auto;
+}
+
+.viewer-stats pre {
+  white-space: pre-wrap;
 }
 
 .viewer-stats button {

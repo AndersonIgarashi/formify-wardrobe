@@ -42,6 +42,7 @@ export class ViewerStats {
   private readonly text = document.createElement("pre");
   private readonly button = document.createElement("button");
   private readonly gpu: GpuTimer;
+  private readonly parallelCompile: boolean;
   private readonly interval: number;
 
   private readonly cpuTimes: number[] = [];
@@ -59,6 +60,7 @@ export class ViewerStats {
     runBenchmark: () => Promise<BenchmarkResult>,
   ) {
     this.gpu = new GpuTimer(renderer.getContext() as WebGL2RenderingContext);
+    this.parallelCompile = renderer.extensions.has("KHR_parallel_shader_compile");
     this.element.className = "viewer-stats";
     this.button.type = "button";
     this.button.addEventListener("click", async () => {
@@ -155,6 +157,7 @@ export class ViewerStats {
       `Draws    ${info.render.calls} calls, ${info.render.triangles.toLocaleString("en-GB")} triangles`,
       `Memory   ${info.memory.geometries} geometries, ${info.memory.textures} textures, ${info.programs?.length ?? 0} programs`,
       `Canvas   ${canvas.width} × ${canvas.height} px at pixel ratio ${this.renderer.getPixelRatio()}`,
+      `Shaders  ${this.parallelCompile ? "compiled in parallel" : "no parallel compile in this browser"}`,
       `Rebuild  ${both(timing(this.rebuildTimes))}`,
     ];
     lines.push(`Start    viewer set up in ${ms(this.startup)}, shaders ready at ${Math.round(this.readyAt)} ms`);

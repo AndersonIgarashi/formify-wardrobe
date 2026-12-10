@@ -4,7 +4,7 @@ Parametric wardrobe configurator built with Next.js and Three.js, with a procedu
 
 **Live demo: [formify-wardrobe.vercel.app](https://formify-wardrobe.vercel.app)**, hosted on Vercel, with saved designs in a Turso database.
 
-> **Status: work in progress.** The section on trade-offs is written as that part lands.
+![Picking a column in the 3D view, adding a shelf, changing the width and the materials, and hiding the doors](docs/images/demo.gif)
 
 ## What works today
 
@@ -120,7 +120,7 @@ I measured the viewer before optimising it, and kept a change only when the numb
   - the time to rebuild the wardrobe after a change;
   - how long the start took.
 
-  GPU time comes from `EXT_disjoint_timer_query_webgl2`, which desktop Chrome and Edge and most Android phones offer, and Safari does not.
+  GPU time comes from `EXT_disjoint_timer_query_webgl2`. Desktop Chrome and Edge offer it, but Safari and some Android browsers do not, including the one on my phone. The panel also says whether the browser compiles shaders in parallel (`KHR_parallel_shader_compile`).
 - **Run benchmark** in that panel does two things and reports the mean and the 95th percentile of each:
   - it rebuilds the wardrobe 40 times;
   - it swings the camera 60° each way for 240 frames, after 60 warm-up frames.
@@ -153,6 +153,27 @@ Blocking time is the part of each main-thread task over 50 ms, summed up to the 
 
 Two things were already small and did not change: the CPU time per frame (about 0.7 ms) and a full rebuild of the wardrobe after a change (about 0.6 ms). The wood shader itself turned out to be cheap.
 
+### On a real phone
+
+I opened the live demo with `?stats` on my Android phone and pressed Run benchmark once. For comparison, the same build ran in headless Chrome on my desktop GPU with a window of the same size (median of 3 runs). Both canvases are 750 × 622 at pixel ratio 2.
+
+| Measure | My phone | Desktop GPU, same canvas |
+|---|---|---|
+| CPU per frame while the camera moves | 1.5 ms (2.8 ms p95) | 0.7 ms (0.8 ms p95) |
+| GPU per frame | not available in its browser | 1.7 ms |
+| Rebuild after a change | 2.9 ms (8.9 ms p95) | 0.6 ms (1.4 ms p95) |
+| First frame drawn, after navigation | 3.3 s | 2.7 s |
+| Render of that first frame | 452 ms | 15 ms |
+
+- **The main thread has room on the phone.**
+  - A frame costs 1.5 ms of CPU, out of the 16.7 ms a frame lasts at 60 Hz.
+  - A rebuild stays under 9 ms even in its slowest 5%.
+  - The phone gives no GPU time, so whether it holds 60 frames per second was not measured.
+- **The first frame is the weak point.**
+  - On desktop Chrome the shaders compile in the background before the first frame, so that frame takes 15 ms.
+  - On the phone it took 452 ms, so that work seems to land on the first frame instead.
+  - The stats panel now says whether the browser compiles shaders in parallel, and that is the first thing to check on the phone.
+
 ### What changed
 
 1. **The shadow map is drawn only when the wardrobe changes.**
@@ -174,7 +195,7 @@ Two things were already small and did not change: the CPU time per frame (about 
 ### Limits of these numbers
 
 - **One machine.** On it, GPU times for the same build varied up to 3 times between browser sessions, most likely from the GPU's clock states and other programs using it. So the before and after runs were taken back to back, and each change was also measured on its own against the previous build in one session.
-- **The phone row is not a real phone.** It uses a phone's screen size and pixel ratio on the desktop GPU. To test a real phone, open the demo with `?stats` and press Run benchmark.
+- **The phone rows in the first tables are not a real phone.** They use a phone's screen size and pixel ratio on the desktop GPU. The real phone is one run on one Android phone, so it shows the order of magnitude, not a typical phone. To test another phone, open the demo with `?stats` and press Run benchmark.
 - **The remaining long task**, about 0.5 s, is mostly the creation of the WebGL context in a browser that has not used the GPU yet. A blank page that only creates a WebGL context took over a second in a fresh headless Chrome, so the app cannot do much about it.
 - **The wardrobe appears at about the same moment as before**, 2.7 to 2.9 s after navigation in a cold browser, because the shaders take as long to compile. The difference is that the page stays responsive in the meantime.
 - **If the doors are animated later,** the shadow map must be redrawn on every frame of the animation.
@@ -204,6 +225,47 @@ Two things were already small and did not change: the CPU time per frame (about 
 ```
 
 The codes are `invalid_json`, `validation_failed`, `unknown_material`, `payload_too_large`, `not_found` and `internal_error`. There is no authentication: anyone who can open the app can save, open and delete any design.
+
+## Trade-offs and what I'd do next
+
+### Trade-offs
+
+- **GLSL instead of TSL.**
+  - Why: the wood is GLSL injected into Three.js's physical material, because GLSL ports to Unity's HLSL almost line by line (see [the port notes](docs/UNITY_PORT.md)).
+  - Cost: the shader depends on Three.js's shader chunks and does not run on the WebGPU renderer.
+- **A plain Three.js viewer instead of React Three Fiber.**
+  - Why: the viewer subscribes to the store and applies each change itself, so React never re-renders for a frame and data only flows one way.
+  - Cost: the viewer is imperative code, and every new object needs its update and its disposal written by hand.
+- **A procedural wood with no textures.**
+  - Why: there is nothing to download, the pattern is the same in both engines, and it fits any board at any size.
+  - Cost: it looks like a good veneer rather than a photograph.
+  - I kept it that way on purpose. The extra realism that is missing would come from contact shading in the inner corners and rounded board edges, not from photo textures.
+- **The 3D view waits for its shaders.**
+  - Why: on a first visit the 3D view stays empty for about 2 s while the panel already works, instead of the whole page freezing for 0.7 s.
+- **Designs are stored as one JSON document with a schema version,** in a single table.
+  - Why: opening a design is one read, and the server checks it with the same Zod schema the editor uses.
+  - Cost: questions about the contents of designs (all designs in walnut, for example) need SQL's JSON functions, and a second schema version will need a migration written for it.
+- **No accounts.**
+  - Why: it keeps the demo to the assignment.
+  - Cost: anyone can open or delete any design. A real product would put designs behind accounts and check ownership on every route.
+- **Illustrative prices.**
+  - The quote is built the way a workshop would build it: cut list, edge banding, hardware, sheets and markup.
+  - Every price in it is an assumption, and a workshop would replace them through one price list.
+  - Saved designs are priced at today's prices.
+- **One store recomputes everything on each change.**
+  - Why: every action rebuilds the layout, the alerts and the price from the configuration, which keeps them from disagreeing.
+  - Cost: at this size a rebuild takes 0.6 ms on a desktop and 2.9 ms on my phone. A much larger model would need to rebuild only what changed.
+
+### What I'd do next
+
+1. **Make the first frame cheap on phones.** On my phone it took 452 ms, against 15 ms on a desktop. The stats panel now says whether the browser compiles shaders in parallel, and that is where I'd start.
+2. **Test on an iPhone.** The layout and the 16 px fields that stop Safari's zoom were only checked with Chrome's emulation.
+3. **Accounts and ownership** for saved designs.
+4. **Undo and redo.** The configuration is one serialisable object, so keeping a history of it is simple.
+5. **End-to-end tests** of save, open, share and delete in a real browser. Today the domain, the store and the API handlers have unit tests, and the interface was checked by hand and with scripted screenshots.
+6. **Sliding and animated doors.** Animating them also means redrawing the shadow map while they move.
+7. **Thumbnails** in the saved designs list, and a **material preview** sphere like the one in Formify's Design Studio.
+8. **Contact shading and rounded edges,** for the realism the material leaves out.
 
 ## AI usage
 
@@ -243,6 +305,7 @@ Each row is feedback I gave after reviewing the plan or testing the app, and wha
 | 23 | 2026-12-09 | **Chose the phone fixes as the next piece,** once the front view was live. | The AI captured every tab at four phone and tablet sizes and measured what overflowed or wrapped:
 | 24 | 2026-12-10 | **The green line around the selected column was confused with the dimensions,** which are green too. I asked for an orange line to test. | The AI made the selection orange (`#f97316`) in the 3D view, and in the front view so that the two views match. The column list in the panel stays green, like the rest of the interface. It checked the orange outline next to the green labels and blue dimension lines on oak, cherry, walnut and white lacquer. It stands out on all four, least on cherry, which is an orange wood itself. The orange is being tested. |
 | 25 | 2026-12-10 | **Asked whether Formify would expect a PBR material for more realism,** then decided to keep the wood as it is. **Reviewed every decision in the AI log and approved them all.** | The AI explained that the wood already is PBR, a `MeshPhysicalMaterial` with procedural colour, roughness, normal and clearcoat. It said photo textures would break the assignment's procedural requirement and the parity with Unity. It offered contact shading and rounded edges, which I declined. It then marked every decision in the AI log as approved on that date. |
+| 26 | 2026-12-10 | **Tested the live demo on my phone with `?stats`, ran the benchmark and sent the screenshots,** and told the AI to write the trade-offs section and record the GIF. | The AI added my phone's numbers to [Performance](#performance) next to my desktop GPU at the same canvas size, and corrected the README's claim that most Android phones give GPU time, since mine does not. It explained the one weak point, a first frame of 452 ms. My screenshots showed the stats panel cut off at the right edge, so it made the panel wrap on narrow screens and added a line that says whether the browser compiles shaders in parallel, to find out why on the phone. It wrote [Trade-offs and what I'd do next](#trade-offs-and-what-id-do-next), removed the work-in-progress banner, and recorded the GIF at the top from the live demo, with the mouse driven by a script. |
 <ul><li>A phone held sideways left the panel about 60 px to scroll in. Now the 3D view and the panel sit side by side.</li><li>The New button fell onto a line of its own. Save now sits beside the name.</li><li>The last material swatch also fell onto a line of its own.</li><li>On a phone held upright the toolbar covered the top of the wardrobe. The camera now frames it below the toolbar.</li></ul>It also gave the panel more of the height on phones held upright, made sliders easier to touch, and stopped iOS Safari from zooming in on text fields. It checked by tapping each column in the 3D view at three sizes and with typecheck, lint, the tests and the build. The choices it made are in the AI log for my review. |
 
 The session-by-session log and the table of decisions I reviewed are in [`docs/AI_LOG.md`](docs/AI_LOG.md).
