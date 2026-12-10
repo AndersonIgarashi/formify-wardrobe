@@ -199,7 +199,7 @@ export function ColumnsPanel() {
         </div>
       }
     >
-      <p className="mb-3 text-xs text-muted">Pick a column here or click it in the 3D view to edit it.</p>
+      <p className="mb-3 text-xs text-muted">Pick a column here, in the front view or in the 3D view to edit it.</p>
       <ul className="space-y-2">
         {columns.map((column, index) => (
           <ColumnRow

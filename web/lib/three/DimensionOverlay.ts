@@ -6,7 +6,7 @@ import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 import { dimensionLength, type Dimension, type DimensionSurface } from "@/lib/domain/dimensions";
 import { DARK_INK, LIGHT_INK, type Ink } from "@/lib/domain/ink";
 import type { Vec3 } from "@/lib/domain/layout";
-import type { Unit } from "@/lib/state/configurator-store";
+import { formatLength, type Unit } from "@/lib/domain/units";
 import { MM } from "./boardGeometry";
 
 const INK_HEX = { light: LIGHT_INK, dark: DARK_INK };
@@ -23,9 +23,6 @@ const HOVER_HALF = 78 * MM;
 const DASH = { dashed: true, dashSize: 16 * MM, gapSize: 12 * MM };
 
 const toMetres = (point: Vec3) => new THREE.Vector3(...point).multiplyScalar(MM);
-
-const formatLength = (mm: number, unit: Unit) =>
-  unit === "mm" ? `${Math.round(mm)}` : `${(mm / 10).toFixed(1)}`;
 
 const OVERLAY = { depthTest: false, transparent: true, toneMapped: false, vertexColors: true };
 

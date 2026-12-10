@@ -19,8 +19,9 @@ import {
   type SavedConfiguration,
 } from "@/lib/domain/saved-configuration";
 import * as sizing from "@/lib/domain/sizing";
+import type { Unit } from "@/lib/domain/units";
 
-export type Unit = "mm" | "cm";
+export type { Unit };
 export type PanelTab = "edit" | "price" | "alerts" | "designs";
 
 export interface ViewOptions {

@@ -5,6 +5,7 @@ import { AlertsPanel } from "@/components/panel/AlertsPanel";
 import { ColumnsPanel } from "@/components/panel/ColumnsPanel";
 import { DesignPanel, SavedDesignsPanel } from "@/components/panel/DesignPanels";
 import { DimensionsPanel } from "@/components/panel/DimensionsPanel";
+import { FrontViewPanel } from "@/components/panel/FrontViewPanel";
 import { MaterialsPanel } from "@/components/panel/MaterialsPanel";
 import { PanelTabs, TotalBar } from "@/components/panel/PanelTabs";
 import { PricePanel } from "@/components/panel/PricePanel";
@@ -52,6 +53,7 @@ async function Configurator({ searchParams }: { searchParams: SearchParams }) {
               <>
                 <DimensionsPanel />
                 <MaterialsPanel />
+                <FrontViewPanel />
                 <ColumnsPanel />
               </>
             ),

@@ -102,3 +102,12 @@ input[type="range"] {
 .dim-label--collapsed {
   opacity: 0;
 }
+
+.front-view-column {
+  outline: none;
+}
+
+.front-view-column:focus-visible {
+  stroke: var(--color-accent);
+  stroke-width: 2;
+}
