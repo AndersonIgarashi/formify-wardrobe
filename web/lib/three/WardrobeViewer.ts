@@ -86,14 +86,19 @@ export class WardrobeViewer {
     Object.assign(this.renderer.domElement.style, { display: "block", width: "100%", height: "100%" });
     container.appendChild(this.renderer.domElement);
 
+    // CSS2DRenderer gives each label a z-index for depth order. Isolating the layer keeps those
+    // inside it, so the labels never draw over the stats panel.
     Object.assign(this.labelRenderer.domElement.style, {
       position: "absolute",
       inset: "0",
       pointerEvents: "none",
+      isolation: "isolate",
     });
     container.appendChild(this.labelRenderer.domElement);
 
-    this.stats = options.stats ? new ViewerStats(this.renderer, () => this.benchmark()) : null;
+    // On a phone the open panel would cover most of the wardrobe, so it starts closed there.
+    const roomForStats = container.clientWidth >= 640 && container.clientHeight >= 480;
+    this.stats = options.stats ? new ViewerStats(this.renderer, () => this.benchmark(), roomForStats) : null;
     if (this.stats) container.appendChild(this.stats.element);
     this.insetTop = options.insetTop ?? 0;
 

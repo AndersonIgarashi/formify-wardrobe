@@ -37,7 +37,7 @@ const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve))
  * dimension labels). GPU comes from a timer query and includes the shadow pass.
  */
 export class ViewerStats {
-  readonly element = document.createElement("div");
+  readonly element = document.createElement("details");
 
   private readonly text = document.createElement("pre");
   private readonly button = document.createElement("button");
@@ -58,6 +58,7 @@ export class ViewerStats {
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
     runBenchmark: () => Promise<BenchmarkResult>,
+    open: boolean,
   ) {
     this.gpu = new GpuTimer(renderer.getContext() as WebGL2RenderingContext);
     this.parallelCompile = renderer.extensions.has("KHR_parallel_shader_compile");
@@ -71,7 +72,12 @@ export class ViewerStats {
       this.refresh();
     });
     this.setRunning(false);
-    this.element.append(this.text, this.button);
+    const summary = document.createElement("summary");
+    summary.textContent = "Stats";
+    const body = document.createElement("div");
+    body.append(this.text, this.button);
+    this.element.open = open;
+    this.element.append(summary, body);
     this.interval = window.setInterval(() => this.refresh(), 500);
   }
 

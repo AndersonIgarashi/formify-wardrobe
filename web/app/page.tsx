@@ -19,7 +19,7 @@ type SearchParams = PageProps<"/">["searchParams"];
 function Frame({ viewer, children }: { viewer: ReactNode; children?: ReactNode }) {
   return (
     <main className="flex h-dvh flex-col bg-background lg:flex-row max-lg:landscape:flex-row">
-      <section className="relative min-h-[45dvh] flex-1">{viewer}</section>
+      <section className="relative min-h-[60dvh] flex-1">{viewer}</section>
       <aside className="flex w-full flex-col gap-4 overflow-y-auto scroll-smooth border-border bg-panel p-5 motion-reduce:scroll-auto lg:w-95 lg:border-l max-lg:landscape:w-95 max-lg:landscape:border-l">
         <header>
           <h1 className="text-lg font-semibold">Wardrobe Configurator</h1>
